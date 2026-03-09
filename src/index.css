@@ -1,0 +1,43 @@
+@import url("https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600;700&display=swap");
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-cursive: "Caveat", cursive;
+
+  --color-primary-blue: #2563eb;
+  --color-primary-brown: #8b4513;
+  --color-dark-bg: #121212;
+  --color-dark-surface: #1e1e1e;
+  --color-light-bg: #f9fafb;
+  --color-light-surface: #ffffff;
+}
+
+@layer base {
+  :root {
+    --background: var(--color-light-bg);
+    --foreground: #000000;
+    --surface: var(--color-light-surface);
+    --primary: var(--color-primary-blue);
+    --secondary: var(--color-primary-brown);
+    --border: #e5e7eb;
+  }
+
+  .dark {
+    --background: var(--color-dark-bg);
+    --foreground: #ffffff;
+    --surface: var(--color-dark-surface);
+    --primary: #3b82f6;
+    --secondary: #a0522d;
+    --border: #374151;
+  }
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease;
+}

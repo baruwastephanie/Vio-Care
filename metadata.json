@@ -1,0 +1,7 @@
+{
+  "name": "Vio-Care",
+  "description": "A professional tuning application for violin and other string instruments, featuring automatic string detection, precise tuning feedback, and a built-in metronome and recorder.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
