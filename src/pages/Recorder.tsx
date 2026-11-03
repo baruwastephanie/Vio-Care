@@ -1,13 +1,53 @@
 import { useState, useEffect, useRef } from "react";
-import { Play, Square, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
+import { Square, Mic, MicOff, Volume2, VolumeX, Menu, X, Trash2 } from "lucide-react";
 import { useStore } from "../store/useStore";
+import { saveRecording, getRecordings, deleteRecording, Recording } from "../lib/recordings";
+
+function RecordingItem({ rec, onDelete }: { key?: string, rec: Recording, onDelete: (id: string) => Promise<void> | void }) {
+  const [url, setUrl] = useState<string>("");
+
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(rec.audioBlob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [rec.audioBlob]);
+
+  return (
+    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3">
+      <div className="flex justify-between items-center">
+        <span className="font-medium text-[var(--foreground)]">
+          {new Date(rec.date).toLocaleString()}
+        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-gray-500">
+            {Math.floor(rec.duration / 60)}:{(Math.floor(rec.duration % 60)).toString().padStart(2, '0')}
+          </span>
+          <button 
+            onClick={() => onDelete(rec.id)}
+            className="text-red-500 hover:text-red-600 p-1"
+          >
+            <Trash2 size={18} />
+          </button>
+        </div>
+      </div>
+      {url && (
+        <audio 
+          src={url} 
+          controls 
+          className="w-full h-10" 
+        />
+      )}
+    </div>
+  );
+}
 
 export function Recorder() {
   const [isRecording, setIsRecording] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [metronomeOn, setMetronomeOn] = useState(false);
   const [bpm, setBpm] = useState(120);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [showRecordingsMenu, setShowRecordingsMenu] = useState(false);
+  const [recordingsList, setRecordingsList] = useState<Recording[]>([]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -18,7 +58,21 @@ export function Recorder() {
   const metronomeIntervalRef = useRef<number | null>(null);
   const recordingStartTimeRef = useRef<number | null>(null);
 
-  const { noiseCancellation, addHistory } = useStore();
+  const { noiseCancellation } = useStore();
+
+  useEffect(() => {
+    loadRecordings();
+  }, []);
+
+  const loadRecordings = async () => {
+    const recs = await getRecordings();
+    setRecordingsList(recs);
+  };
+
+  const handleDeleteRecording = async (id: string) => {
+    await deleteRecording(id);
+    loadRecordings();
+  };
 
   const drawWaveform = () => {
     if (!canvasRef.current || !analyserRef.current) return;
@@ -94,7 +148,7 @@ export function Recorder() {
         if (e.data.size > 0) audioChunksRef.current.push(e.data);
       };
 
-      mediaRecorder.onstop = () => {
+      mediaRecorder.onstop = async () => {
         const audioBlob = new Blob(audioChunksRef.current, {
           type: "audio/webm",
         });
@@ -105,13 +159,14 @@ export function Recorder() {
           ? (Date.now() - recordingStartTimeRef.current) / 1000
           : 0;
 
-        // Add to history
-        addHistory({
+        const newRec: Recording = {
+          id: Date.now().toString(),
           date: new Date().toISOString(),
-          instrument: "Recording",
           duration,
-          score: Math.floor(Math.random() * 20) + 80, // Mock score for now
-        });
+          audioBlob
+        };
+        await saveRecording(newRec);
+        loadRecordings();
       };
 
       mediaRecorder.start();
@@ -174,15 +229,52 @@ export function Recorder() {
   }, [metronomeOn, bpm]);
 
   return (
-    <div className="flex flex-col items-center p-6 min-h-full space-y-8 pb-12">
-      <div className="text-center space-y-2 w-full">
-        <h2 className="text-3xl font-bold tracking-tight text-red-500">
-          Studio
-        </h2>
-        <p className="text-gray-500 dark:text-gray-400 text-sm">
-          Record & Practice
-        </p>
+    <div className="flex flex-col items-center p-6 min-h-full space-y-8 pb-12 relative">
+      {/* Header with Hamburger Menu */}
+      <div className="w-full flex items-center justify-between relative">
+        <div className="w-10"></div> {/* Spacer for centering */}
+        <div className="text-center space-y-1">
+          <h2 className="text-3xl font-bold tracking-tight text-red-500">
+            Studio
+          </h2>
+          <p className="text-gray-500 dark:text-gray-400 text-sm">
+            Record & Practice
+          </p>
+        </div>
+        <button 
+          onClick={() => setShowRecordingsMenu(true)}
+          className="w-10 h-10 flex items-center justify-center rounded-full bg-[var(--surface)] border border-[var(--border)] text-[var(--foreground)] hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        >
+          <Menu size={20} />
+        </button>
       </div>
+
+      {/* Recordings Menu Overlay */}
+      {showRecordingsMenu && (
+        <div className="absolute inset-0 z-50 bg-[var(--background)] flex flex-col p-6 overflow-y-auto">
+          <div className="flex items-center justify-between mb-6">
+            <h3 className="text-2xl font-bold text-[var(--foreground)]">Recordings</h3>
+            <button 
+              onClick={() => setShowRecordingsMenu(false)}
+              className="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors"
+            >
+              <X size={24} />
+            </button>
+          </div>
+          
+          {recordingsList.length === 0 ? (
+            <div className="text-center text-gray-500 mt-10">
+              No recordings yet.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {recordingsList.map((rec) => (
+                <RecordingItem key={rec.id} rec={rec} onDelete={handleDeleteRecording} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Waveform Visualizer */}
       <div className="w-full h-40 bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden shadow-inner relative">

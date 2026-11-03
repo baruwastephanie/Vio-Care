@@ -1,0 +1,510 @@
+TASK: DEBUG, REPAIR, AND PERFECT THE VIOCARE REAL-TIME VIOLIN TUNING METER
+1. PROJECT CONTEXT AND PRIMARY OBJECTIVE
+I have an existing web application called VioCare, designed to help users tune violins and other string instruments. The application already has an interface and existing functionality, but the violin tuning meter is currently broken and does not reliably detect and display the pitch of a violin through the device microphone.
+Your task is to investigate the existing implementation, identify the actual causes of the malfunction, and repair the tuning meter so that it functions as a reliable, responsive, and accurate real-time violin tuner.
+The tuner must be able to:
+1.	Access the user's microphone with permission.
+2.	Listen to a violin string being played.
+3.	Capture and process the incoming audio signal.
+4.	Accurately estimate the fundamental frequency of the played note.
+5.	Convert the detected frequency into the corresponding musical note.
+6.	Identify the closest standard violin string when appropriate.
+7.	Calculate the pitch deviation in cents.
+8.	Display whether the note is flat, sharp, or accurately tuned.
+9.	Update the meter continuously while the string is being played.
+10.	Respond smoothly when the player adjusts the tuning peg or fine tuner.
+11.	Handle background noise, weak signals, harmonics, and changing audio conditions as reliably as reasonably possible in a browser.
+12.	Continue working without interfering with other existing application features.
+This is a repair and improvement task, not a request to rebuild VioCare.
+Do not redesign the entire application, replace the existing user interface unnecessarily, remove existing functionality, or make unrelated changes.
+Your priority is to make the existing tuning meter genuinely functional, using the current codebase and architecture wherever possible.
+________________________________________
+2. INSPECT THE EXISTING CODE BEFORE MAKING CHANGES
+Before modifying any code, inspect the existing project and understand how the current tuner works.
+Identify:
+•	The main tuner component.
+•	The component responsible for displaying the tuning meter.
+•	The microphone-access logic.
+•	The audio-processing implementation.
+•	The pitch-detection algorithm.
+•	The code responsible for converting frequencies into musical notes.
+•	The logic used to calculate cents deviation.
+•	The state variables that control the tuner interface.
+•	The event handlers responsible for starting and stopping tuning.
+•	The permissions and error-handling logic.
+•	Any existing audio libraries or dependencies.
+•	Any existing support for selecting violin strings or tuning modes.
+•	The application's existing framework, file structure, and coding conventions.
+Trace the complete data flow:
+Microphone input → Audio processing → Pitch detection → Frequency estimation → Musical note identification → Cents calculation → Tuning status → Meter display.
+Find where this process is failing.
+Do not assume that the problem is necessarily in the pitch-detection algorithm. It could originate from microphone permissions, an incorrectly configured audio context, stale state, an unsuitable detection threshold, incorrect frequency calculations, audio-buffer handling, or the visual meter not updating when new measurements arrive.
+Determine the actual cause before choosing a solution.
+If the existing implementation is partially functional, preserve and repair the working parts instead of replacing everything.
+After inspecting the project, implement the necessary changes directly in the appropriate files.
+________________________________________
+3. MICROPHONE ACCESS AND REAL-TIME AUDIO CAPTURE
+The tuner must listen to the actual sound of the violin through the user's device microphone.
+Implement or repair microphone access using the browser's MediaDevices API and getUserMedia.
+Use appropriate audio constraints where supported, such as:
+•	Audio input enabled.
+•	Echo cancellation disabled where appropriate.
+•	Noise suppression disabled where appropriate.
+•	Automatic gain control disabled where appropriate.
+For example, begin with a configuration equivalent to:
+navigator.mediaDevices.getUserMedia({
+audio: {
+echoCancellation: false,
+noiseSuppression: false,
+autoGainControl: false
+}
+});
+Treat these settings as preferences rather than guaranteed browser behaviour. Handle unsupported constraints gracefully and use a fallback configuration when necessary.
+Do not assume that every browser or microphone honours these settings.
+Required microphone behaviour
+When the user starts tuning:
+1.	Request microphone permission if it has not already been granted.
+2.	Wait until the microphone stream is available.
+3.	Create or reuse an appropriate AudioContext.
+4.	Resume the AudioContext if it is suspended and browser interaction is required.
+5.	Connect the microphone stream to an audio-processing node.
+6.	Begin collecting audio samples.
+7.	Feed the samples into the pitch-detection process.
+8.	Update the tuner only when a usable pitch estimate is available.
+Use the existing audio-processing architecture if it is sound. Otherwise, implement a suitable approach using the Web Audio API.
+An AudioWorklet may be appropriate for more reliable audio processing, but do not introduce unnecessary complexity if the existing architecture can be repaired effectively.
+If using ScriptProcessorNode in legacy code, assess whether it should be replaced with a more suitable approach. Do not change it solely for stylistic reasons if doing so introduces unnecessary risk.
+Important microphone requirements
+•	Do not begin pitch detection before audio samples are available.
+•	Do not display a fabricated frequency while waiting for the microphone.
+•	Do not display a default note as though it has been detected.
+•	Do not continuously request microphone permission on every render.
+•	Do not create a new audio stream on every state update.
+•	Do not repeatedly create AudioContext instances during normal operation.
+•	Do not allow multiple microphone-processing loops to run simultaneously.
+•	Do not leave the microphone running after the user has explicitly stopped tuning, unless another existing feature legitimately requires the stream.
+•	Do not send microphone recordings to an external server. Process the audio locally in the browser unless the existing architecture has an explicitly required and approved alternative.
+•	Provide useful error messages for permission denial, missing microphones, unavailable devices, and unsupported browser environments.
+The microphone should remain active only while the tuner is intended to listen.
+________________________________________
+4. IMPLEMENT ACCURATE FUNDAMENTAL-FREQUENCY DETECTION
+The most important technical requirement is to estimate the fundamental frequency of the violin string rather than simply identifying the strongest frequency in the audio signal.
+A violin string produces a fundamental frequency and several harmonics. The second or third harmonic can sometimes be stronger than the fundamental. If the tuner simply selects the strongest frequency peak, it may identify the wrong note or report an octave error.
+Implement or repair a pitch-detection algorithm that is suitable for musical instrument tuning.
+Possible approaches include:
+•	The YIN pitch-detection algorithm.
+•	An appropriately implemented autocorrelation algorithm.
+•	A carefully implemented hybrid approach combining time-domain periodicity detection with frequency-domain analysis.
+Choose the approach that best fits the existing application and its dependencies.
+Do not implement multiple algorithms unnecessarily. Use a reliable algorithm, validate its output, and introduce a fallback only if there is a clear technical reason.
+Frequency detection requirements
+The algorithm must:
+1.	Receive real audio samples from the microphone.
+2.	Remove or compensate for any DC offset where necessary.
+3.	Determine whether the signal contains enough usable energy for pitch analysis.
+4.	Detect periodicity in the signal.
+5.	Estimate the fundamental period.
+6.	Convert that period into a frequency estimate.
+7.	Reject invalid, non-finite, zero, or negative frequency values.
+8.	Reject estimates that are too uncertain to display reliably.
+9.	Avoid treating background noise as a valid musical note.
+10.	Avoid selecting a strong harmonic when the true fundamental can be identified.
+11.	Remain responsive as the player moves from one string to another.
+12.	Avoid excessive CPU usage or unnecessary memory allocation.
+The algorithm must use the actual audio sample rate reported by the AudioContext. Do not assume that every device operates at 44,100 Hz.
+For a detected period of P samples and a sample rate of Fs, a basic frequency estimate is:
+frequency = Fs / P
+Use an appropriate implementation of the chosen algorithm to estimate P. Do not calculate the period by simply counting arbitrary zero crossings unless the method is sufficiently robust for the intended use.
+If the algorithm supports interpolation between samples or periodicity peaks, use it where appropriate to improve frequency resolution.
+Fundamental frequency versus harmonics
+Test specifically for octave errors.
+For example, if the player sounds the open A string at approximately 220 Hz, the algorithm must not automatically report 440 Hz simply because the second harmonic is stronger.
+Likewise, a detected frequency around 196 Hz should normally be identified as G3 when it represents the fundamental of the violin's G string, rather than being mistaken for G4 or another harmonic.
+Use periodicity, confidence estimates, harmonic relationships, and appropriate validation to reduce these errors.
+Do not blindly force every detected frequency into the expected violin range. If the signal is genuinely outside the expected range, or if the instrument is not producing a stable pitch, handle it honestly rather than inventing a valid note.
+________________________________________
+5. SUPPORT THE FOUR STANDARD VIOLIN STRINGS
+The tuner must recognise the four standard open violin strings using standard concert-pitch tuning.
+Use these reference frequencies:
+String	Musical Note	MIDI Note Number	Reference Frequency
+G string	G3	55	196.00 Hz
+D string	D4	62	293.66 Hz
+A string	A4	69	440.00 Hz
+E string	E5	76	659.26 Hz
+Use these frequencies as the standard references for the corresponding open strings.
+Calculate note names and frequencies using a consistent tuning reference, normally A4 = 440 Hz.
+The implementation should also calculate the nearest equal-tempered musical note for other valid pitches, rather than being limited to the four open-string frequencies.
+This allows the tuner to display useful pitch information if a user plays a note other than an open string.
+Standard string identification
+When the user plays an open string, the tuner should identify the corresponding string:
+•	G3 → G string.
+•	D4 → D string.
+•	A4 → A string.
+•	E5 → E string.
+If the application already has a string-selection interface, preserve it.
+If the user selects a specific string, use that selection to guide the tuning display and target-frequency calculation.
+If automatic string identification is supported, determine the closest appropriate string using pitch proximity and signal confidence.
+Do not confuse the closest open string with absolute proof that a particular string was played. Different violin strings can produce overlapping pitches when stopped notes are played.
+When the detected pitch is ambiguous, display the detected musical note and let the user select the intended string rather than falsely claiming certainty.
+________________________________________
+6. CONVERT THE DETECTED FREQUENCY INTO A MUSICAL NOTE
+Once a valid frequency has been detected, convert it into the nearest musical note using equal temperament.
+For a frequency f and a reference tuning frequency of 440 Hz, calculate the nearest MIDI note number using:
+m = round(69 + 12 × log2(f / 440))
+Use the resulting MIDI note number to determine the note name and octave.
+The note-name mapping should follow the conventional sequence:
+C, C#, D, D#, E, F, F#, G, G#, A, A#, B.
+Use the MIDI note number to calculate the corresponding equal-tempered reference frequency:
+targetFrequency = 440 × 2^((m - 69) / 12)
+Then calculate the pitch deviation in cents using:
+cents = 1200 × log2(detectedFrequency / targetFrequency)
+This is a critical requirement.
+The displayed cents value must be calculated from the detected frequency and the correct reference frequency. Do not generate a cents value using arbitrary thresholds, hard-coded examples, or simulated values.
+Interpretation of cents deviation
+Use the following interpretation:
+•	Negative cents: The detected note is flat relative to its target.
+•	Positive cents: The detected note is sharp relative to its target.
+•	Cents close to zero: The detected note is accurately tuned.
+For example:
+•	-18 cents means the detected pitch is 18 cents flat.
+•	+12 cents means the detected pitch is 12 cents sharp.
+•	0 cents means the detected pitch matches the reference frequency.
+Do not round the value too aggressively internally. Preserve sufficient precision for stable tuning feedback, then round the displayed value to an appropriate number of decimal places or an integer.
+Use a configurable tuning tolerance. A reasonable initial default is ±5 cents:
+•	Below -5 cents: Flat.
+•	Above +5 cents: Sharp.
+•	Between -5 and +5 cents, inclusive: In tune.
+Make the tolerance configurable so it can be adjusted later.
+Do not classify a note as perfectly tuned merely because it has been mapped to the correct note name. A note can be identified as A4 while still being several cents flat or sharp.
+________________________________________
+7. REPAIR THE VISUAL TUNING METER
+The meter must display the actual detected pitch and deviation, not an animation that merely looks like a tuner.
+Preserve the existing VioCare design and interface wherever possible.
+Do not redesign the entire application or replace the existing meter with an unrelated component.
+The visual meter should update continuously from valid pitch measurements.
+Required information displayed
+The tuner should display:
+1.	The detected musical note, such as G3, D4, A4, or E5.
+2.	The estimated fundamental frequency in Hz.
+3.	The cents deviation from the nearest equal-tempered note or selected tuning target.
+4.	A clear tuning status: Flat, In Tune, or Sharp.
+5.	A visual meter indicating the direction and magnitude of deviation.
+6.	A microphone or listening status.
+7.	An appropriate message when no reliable pitch is detected.
+If the current design already contains some of these elements, update them rather than creating duplicate interface elements.
+Meter movement
+The meter must respond to the actual cents deviation.
+Use the following behaviour:
+•	When the note is flat, move the indicator towards the flat side.
+•	When the note is sharp, move the indicator towards the sharp side.
+•	When the note is close to the target frequency, position the indicator near the centre.
+•	When the user adjusts the string, update the indicator in the corresponding direction.
+•	When the detected note changes, update the displayed note and recalculate the deviation.
+•	When the signal becomes unreliable, do not leave a misleading meter position that appears to represent a new valid measurement.
+Use a defined display range, such as -50 to +50 cents, while preserving the true calculated value for the numeric display.
+Clamp the indicator's visual position to the available meter range. Do not clamp the actual cents calculation merely to make the interface look correct.
+The meter should not jump unpredictably between unrelated positions due to noisy estimates.
+Use appropriate temporal smoothing, such as a short moving median or another robust filter, to stabilise the displayed pitch.
+However, do not apply so much smoothing that the tuner becomes sluggish when the player adjusts a string.
+The tuner should remain responsive enough to provide useful feedback during tuning.
+Tuning status
+Display the correct status based on the filtered cents value and the configured tolerance.
+For example:
+•	Detected note: A4
+•	Frequency: 437.5 Hz
+•	Deviation: approximately -10 cents
+•	Status: Flat
+Or:
+•	Detected note: A4
+•	Frequency: 440.0 Hz
+•	Deviation: approximately 0 cents
+•	Status: In Tune
+These are illustrative examples. The application must calculate all displayed values from the actual audio signal.
+Do not hard-code these readings into the application.
+Ensure that colour, text, and indicator position agree with one another. The meter must not say "In Tune" while its indicator shows a substantial deviation.
+________________________________________
+8. REAL-TIME PERFORMANCE AND RESPONSIVENESS
+The tuner must process audio continuously while the microphone is active.
+It should not require the user to press a button for every pitch measurement.
+Use a suitable audio-processing interval and analysis window to balance accuracy, latency, and computational cost.
+A reasonable starting point is to aim for useful updates several times per second, with a target of approximately 10–20 visual updates per second when practical. The audio-processing rate and visual refresh rate do not need to be identical.
+Use requestAnimationFrame for visual updates where appropriate, but do not run an expensive pitch-detection calculation on every animation frame if the audio analysis can be scheduled more efficiently.
+Use appropriate audio-buffer sizes and analysis windows for low-frequency violin notes. The G3 string has a lower fundamental frequency than the E5 string, so the analysis window must contain enough information to estimate the lower frequencies accurately.
+Avoid choosing a window that is too short to reliably detect the G3 string.
+For reference, a 196 Hz signal has a period of approximately 5.1 milliseconds. Several periods are generally needed for reliable pitch estimation, and low-frequency detection may require a longer observation window than high-frequency detection.
+Do not introduce unnecessary delays simply to make the display appear stable.
+The goal is a practical balance between pitch accuracy, stable display behaviour, and responsive feedback.
+Responsiveness requirements
+•	Detect a newly played note promptly.
+•	Update the frequency and cents deviation continuously.
+•	React to gradual pitch changes as the string is tuned.
+•	Handle brief gaps between plucks.
+•	Avoid interpreting silence as a valid pitch.
+•	Recover automatically when the player sounds the string again.
+•	Avoid freezing the user interface during audio analysis.
+•	Prevent stale pitch readings from being presented indefinitely as current measurements.
+When no reliable pitch is available, show an appropriate listening or waiting state rather than inventing a measurement.
+________________________________________
+9. SIGNAL VALIDATION AND BACKGROUND-NOISE HANDLING
+A practical violin tuner must distinguish a usable string signal from silence, background noise, and other sounds.
+Implement sensible signal validation before displaying a pitch.
+Consider:
+•	Signal amplitude or root-mean-square energy.
+•	Minimum signal strength.
+•	Pitch-detection confidence.
+•	Periodicity or correlation strength.
+•	Frequency stability across consecutive measurements.
+•	Sudden transitions between unrelated frequencies.
+•	Brief transient sounds caused by the beginning of a pluck.
+Do not use amplitude alone as proof that a signal has a valid pitch.
+A loud noise can have high amplitude without containing a stable musical fundamental.
+Similarly, a quiet violin played near the microphone may still contain a valid pitch.
+Use thresholds that can be tuned and tested rather than relying on arbitrary values that work only for one microphone.
+Harmonics and false octave readings
+Pay particular attention to the following situations:
+•	The second harmonic is stronger than the fundamental.
+•	The violin produces a bright, high-frequency tone.
+•	The player plucks a string forcefully.
+•	The fundamental is relatively weak.
+•	A nearby instrument produces sound at the same time.
+•	The microphone captures speech or environmental noise.
+Where appropriate, use periodicity-based detection and harmonic analysis to determine whether a candidate frequency is the actual fundamental.
+Do not automatically select the lowest frequency peak in every situation, because low-frequency noise can also create false detections.
+If the algorithm cannot confidently identify a fundamental, suppress the unreliable reading and indicate that the user should play the string again.
+________________________________________
+10. HANDLE THE COMPLETE TUNING SESSION LIFECYCLE
+The tuner must start, run, stop, and recover reliably.
+Inspect all existing controls related to tuning and preserve their current behaviour.
+Starting the tuner
+When the user starts tuning:
+•	Request microphone access if necessary.
+•	Initialise the audio-processing pipeline.
+•	Show a listening indicator.
+•	Begin analysing audio when samples become available.
+•	Avoid showing false pitch readings before the first valid detection.
+During tuning
+While listening:
+•	Process new audio samples.
+•	Estimate the fundamental frequency.
+•	Calculate the nearest note.
+•	Calculate the cents deviation.
+•	Update the meter and status.
+•	Handle invalid measurements without crashing.
+•	Maintain a single active audio-processing pipeline.
+Stopping the tuner
+When the user stops tuning or leaves the tuner screen:
+•	Stop the active audio-processing loop.
+•	Disconnect audio nodes where appropriate.
+•	Stop microphone tracks if they are no longer needed.
+•	Cancel scheduled animation frames or timers.
+•	Remove event listeners that are no longer needed.
+•	Release resources appropriately.
+•	Ensure that no stale callbacks continue updating the interface.
+Recovery
+The tuner must recover gracefully from:
+•	Microphone permission denial.
+•	The microphone becoming unavailable.
+•	AudioContext suspension.
+•	The browser tab becoming inactive.
+•	Temporary silence.
+•	Invalid pitch estimates.
+•	Audio-processing errors.
+•	Repeated start and stop actions.
+Do not require a full page reload for ordinary recoverable audio errors.
+If the browser suspends the audio context, resume it appropriately when the user returns to the tuner and the browser permits it.
+Avoid leaking microphone streams or creating duplicate audio contexts.
+________________________________________
+11. PRESERVE ALL OTHER EXISTING VIOCARE FUNCTIONALITY
+This requirement is mandatory.
+The current application contains working functionality that must remain intact.
+Do not break, remove, rename, or unnecessarily modify any existing feature unrelated to repairing the tuner.
+Before making changes, inspect the application structure and identify components and state that must be preserved.
+Specifically:
+•	Preserve the existing page layout and styling.
+•	Preserve existing navigation and routing.
+•	Preserve existing buttons and event handlers.
+•	Preserve other string-instrument features, if already implemented.
+•	Preserve existing instrument-selection controls.
+•	Preserve existing tuning-related interface elements that work correctly.
+•	Preserve existing user settings and preferences.
+•	Preserve the application's current framework and dependencies unless a change is genuinely necessary.
+•	Do not replace the whole application with a simplified tuner demo.
+•	Do not remove existing pages to make the tuner work.
+•	Do not introduce unnecessary libraries or major architectural changes.
+•	Do not alter the design system or global styles without a clear reason.
+•	Do not introduce breaking changes to component props or application state.
+•	Do not leave the application with missing imports, unused broken references, or TypeScript errors.
+•	Do not change deployment configuration unless necessary to resolve a verified problem.
+Keep the repair focused.
+If the tuner is currently embedded in a larger component, isolate the necessary audio-processing changes as carefully as possible. If a separate tuner utility or hook would make the implementation more reliable, use it in a way that remains compatible with the existing application.
+Do not duplicate functionality that already exists.
+Before completing the task, compare the modified code with the original implementation and verify that unrelated features still work.
+________________________________________
+12. TEST THE FREQUENCY AND CENTS CALCULATIONS
+Do not assume that the tuner is fixed merely because the code compiles or the meter moves.
+Test the mathematical calculations independently of the microphone.
+Use known frequencies to verify the note identification and cents calculations.
+At a minimum, test the following reference values:
+Input Frequency	Expected Note	Expected Cents Deviation
+196.00 Hz	G3	Approximately 0 cents
+293.66 Hz	D4	Approximately 0 cents
+440.00 Hz	A4	0 cents
+659.26 Hz	E5	Approximately 0 cents
+Also test frequencies slightly below and above the reference pitch.
+For A4, use examples such as:
+•	430 Hz: should be identified as A4 and display a negative cents deviation.
+•	435 Hz: should be identified as A4 and display a small negative cents deviation.
+•	440 Hz: should be identified as A4 and display approximately 0 cents.
+•	445 Hz: should be identified as A4 and display a small positive cents deviation.
+•	450 Hz: should be identified as A4 and display a positive cents deviation.
+Use the exact mathematical formula to calculate the expected cents values during automated tests rather than relying on rounded illustrative numbers.
+Confirm that:
+•	Frequencies below the reference produce negative cents.
+•	Frequencies above the reference produce positive cents.
+•	Frequencies matching the reference produce approximately zero cents.
+•	The note name changes correctly at semitone boundaries.
+•	The octave is displayed correctly.
+•	Invalid frequencies do not crash the application.
+•	Zero and negative frequencies are rejected.
+•	Non-finite values such as NaN and Infinity are rejected.
+•	The meter position corresponds to the actual deviation.
+•	The tuning status agrees with the configured tolerance.
+Test harmonic-related cases wherever possible, particularly cases where the second harmonic is stronger than the fundamental.
+________________________________________
+13. TEST THE ACTUAL MICROPHONE AND VIOLIN
+After validating the mathematical logic, test the complete audio pipeline.
+Do not rely only on simulated frequencies or generated test data.
+Where physical testing is available, use a real violin and microphone.
+Test each open violin string individually:
+1.	G3 at approximately 196.00 Hz.
+2.	D4 at approximately 293.66 Hz.
+3.	A4 at 440.00 Hz.
+4.	E5 at approximately 659.26 Hz.
+For each string:
+•	Play the string clearly.
+•	Confirm that the tuner detects the correct note.
+•	Check that the frequency is plausible.
+•	Check that the cents deviation is calculated correctly.
+•	Adjust the string slightly flatter and observe the negative deviation.
+•	Adjust it slightly sharper and observe the positive deviation.
+•	Bring it close to the target and confirm that the meter enters the in-tune range.
+•	Stop playing and verify that the tuner does not continue presenting unreliable new measurements.
+•	Play the string again and confirm that detection resumes.
+Repeat these tests under different conditions, including quieter playing and moderate background noise where practical.
+Test with a physical violin before claiming that the tuner is accurate in real-world use.
+If no physical violin or microphone is available during development, complete the mathematical and automated tests, document that limitation, and provide a clear procedure for real-device verification.
+Do not claim successful real-world microphone testing unless it has actually been performed.
+________________________________________
+14. VERIFY ACCURACY, STABILITY, AND PERFORMANCE
+The finished tuner should meet the following practical goals:
+Pitch accuracy
+Aim for a pitch-estimation error within approximately ±2 cents under clean recording conditions when using a suitable microphone, stable sustained notes, and an adequately implemented detection algorithm.
+Treat this as a test target, not a guarantee for every device or environment.
+Real-world performance depends on the microphone, background noise, playing technique, string harmonics, analysis window, and pitch-detection algorithm.
+If the tuner cannot meet the target under the available testing conditions, identify the limitation rather than concealing it.
+Responsiveness
+The meter should respond quickly enough for the user to make practical tuning adjustments.
+Aim for useful updates several times per second without unnecessary latency.
+Stability
+The displayed note should not fluctuate wildly when a stable tone is played.
+Use filtering that reduces measurement noise without hiding real pitch changes.
+Correctness
+The displayed frequency, note name, cents deviation, status, and meter position must all agree with the same underlying pitch measurement.
+Reliability
+The tuner should work across repeated start and stop cycles without creating duplicate audio loops, leaking resources, or freezing the interface.
+Compatibility
+Preserve the application's existing framework and test it in the browsers and devices that the application is intended to support.
+________________________________________
+15. USER EXPERIENCE AND ERROR MESSAGES
+Maintain the current visual style while making the tuning process understandable.
+Use appropriate states for:
+•	Tuner ready.
+•	Requesting microphone permission.
+•	Listening for a string.
+•	Detecting a valid pitch.
+•	Note detected.
+•	Flat.
+•	In tune.
+•	Sharp.
+•	No reliable pitch detected.
+•	Microphone permission denied.
+•	Microphone unavailable.
+•	Audio processing unavailable.
+Use clear, concise messages.
+For example:
+•	"Allow microphone access to start tuning."
+•	"Listening for a violin string..."
+•	"Play a string clearly to detect its pitch."
+•	"G3 — 12 cents flat."
+•	"A4 — In tune."
+•	"E5 — 8 cents sharp."
+•	"Unable to detect a stable pitch. Try playing the string again."
+These are examples of appropriate feedback, not fixed values to display without actual measurements.
+Do not make the tuner appear to be listening when the microphone is inactive.
+Do not display a successful tuning status unless a valid measurement supports it.
+________________________________________
+16. CODE QUALITY AND IMPLEMENTATION REQUIREMENTS
+Write maintainable, reliable code that follows the project's existing conventions.
+Requirements:
+•	Use the existing programming language and framework.
+•	Preserve TypeScript types if the project uses TypeScript.
+•	Separate pitch detection from UI rendering where practical.
+•	Keep frequency conversion and cents calculations in reusable, testable functions.
+•	Handle asynchronous microphone initialisation safely.
+•	Avoid unnecessary state updates and repeated allocations.
+•	Clean up audio resources correctly.
+•	Avoid unnecessary dependencies.
+•	Add comments to explain important audio-processing decisions.
+•	Avoid hiding errors with broad catch blocks that silently ignore failures.
+•	Do not introduce simulated microphone readings into the production tuner.
+•	Do not use random values to animate the meter.
+•	Do not hard-code a note or frequency as the detected result.
+•	Do not use placeholder logic in place of real pitch detection.
+•	Do not mark a note as in tune based solely on signal amplitude.
+•	Do not report a successful test that was not actually performed.
+If automated tests are already present, extend them appropriately. If the project has no testing framework, use the simplest practical method to validate the critical calculations and audio-processing behaviour without introducing a large new testing stack unnecessarily.
+________________________________________
+17. FINAL VERIFICATION CHECKLIST
+Before finishing, verify each of the following:
+[ ] The actual cause of the original tuner malfunction has been investigated.
+[ ] Microphone permission is requested correctly.
+[ ] Real microphone audio is captured and processed.
+[ ] The detected pitch comes from actual audio rather than simulated values.
+[ ] The algorithm estimates the fundamental frequency rather than blindly selecting the strongest harmonic.
+[ ] G3, D4, A4, and E5 are correctly identified when their open strings are played.
+[ ] Frequencies are calculated using the actual audio sample rate.
+[ ] Note names and octaves are calculated correctly.
+[ ] Cents deviation is calculated using the correct mathematical formula.
+[ ] Negative cents indicate flatness.
+[ ] Positive cents indicate sharpness.
+[ ] The in-tune status uses a defined and configurable tolerance.
+[ ] The meter position corresponds to the actual cents deviation.
+[ ] Frequency, note, cents, status, and meter position remain consistent.
+[ ] The meter responds continuously while the violin is played.
+[ ] Silence and unreliable signals are handled appropriately.
+[ ] Harmonic-related octave errors have been tested.
+[ ] Repeated start and stop actions do not create duplicate audio-processing loops.
+[ ] Microphone and audio resources are cleaned up correctly.
+[ ] Errors are handled without crashing the application.
+[ ] Existing navigation, interface components, and unrelated functionality remain intact.
+[ ] The project builds successfully.
+[ ] Relevant automated tests pass.
+[ ] Real microphone and violin tests have been completed, or any remaining limitations are clearly documented.
+________________________________________
+18. REQUIRED FINAL RESPONSE AFTER IMPLEMENTATION
+After completing the repair, provide a concise implementation report containing:
+1.	Root cause: Explain what was actually broken in the original tuner.
+2.	Files changed: Identify the files modified and briefly describe each change.
+3.	Pitch detection: State which algorithm is used and how it estimates the fundamental frequency.
+4.	Frequency and cents calculations: Explain how note identification and deviation are calculated.
+5.	Real-time behaviour: Describe how microphone input updates the tuning meter.
+6.	Error handling: Explain how permission problems, silence, and invalid measurements are handled.
+7.	Tests performed: List the mathematical tests, automated tests, build checks, and physical microphone tests that were actually completed.
+8.	Results: State what works, what remains unverified, and whether any known limitations remain.
+9.	Preservation of existing functionality: Confirm which relevant existing features were checked after the changes.
+Do not merely explain what needs to be done. Inspect the code, implement the repair, run the available tests, and report the actual results.
+If a requirement cannot be completed or verified, explain the reason honestly.
+FINAL INSTRUCTION
+Prioritise accurate real-time pitch detection, correct note identification, mathematically correct cents deviation, responsive meter movement, reliable microphone handling, and preservation of all existing VioCare functionality.
+The finished result must be a functioning violin tuner that listens to real instrument audio and provides meaningful tuning feedback—not a visual mock-up, simulated demonstration, or meter that moves without accurately analysing the sound.
+Make the smallest reliable set of changes necessary to achieve this.

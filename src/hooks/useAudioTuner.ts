@@ -1,19 +1,17 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
-  autoCorrelate,
+  detectPitchYIN,
   getClosestString,
   centsOffFromPitch,
+  InstrumentString,
 } from "../lib/pitch";
 import { useStore } from "../store/useStore";
 
 export function useAudioTuner(
-  instrumentStrings: { name: string; freq: number }[],
+  instrumentStrings: InstrumentString[],
 ) {
   const [pitch, setPitch] = useState<number | null>(null);
-  const [closestNote, setClosestNote] = useState<{
-    name: string;
-    freq: number;
-  } | null>(null);
+  const [closestNote, setClosestNote] = useState<InstrumentString | null>(null);
   const [cents, setCents] = useState<number>(0);
   const [isListening, setIsListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +32,7 @@ export function useAudioTuner(
       sourceRef.current = null;
     }
     if (audioContextRef.current) {
-      audioContextRef.current.close();
+      audioContextRef.current.close().catch(() => {});
       audioContextRef.current = null;
     }
     setIsListening(false);
@@ -47,15 +45,21 @@ export function useAudioTuner(
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: noiseCancellation,
-          noiseSuppression: noiseCancellation,
-          autoGainControl: noiseCancellation,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
         },
+      }).catch(async () => {
+        return await navigator.mediaDevices.getUserMedia({ audio: true });
       });
 
-      const audioContext = new (
-        window.AudioContext || (window as any).webkitAudioContext
-      )();
+      const AudioContextClass =
+        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const audioContext = new AudioContextClass();
+      if (audioContext.state === "suspended") {
+        await audioContext.resume();
+      }
+
       const analyser = audioContext.createAnalyser();
       analyser.fftSize = 2048;
       const source = audioContext.createMediaStreamSource(stream);
@@ -72,20 +76,18 @@ export function useAudioTuner(
 
       const updatePitch = () => {
         analyser.getFloatTimeDomainData(buffer);
-        const acPitch = autoCorrelate(buffer, audioContext.sampleRate);
+        const result = detectPitchYIN(buffer, audioContext.sampleRate, {
+          threshold: noiseCancellation ? 0.12 : 0.16,
+          minRms: noiseCancellation ? 0.022 : 0.015,
+        });
 
-        if (acPitch !== -1) {
+        if (result && result.confidence >= 0.75) {
+          const acPitch = result.frequency;
           setPitch(acPitch);
           const closest = getClosestString(acPitch, instrumentStrings);
           setClosestNote(closest);
-          const centsOff = centsOffFromPitch(
-            acPitch,
-            12 * (Math.log(closest.freq / 440) / Math.log(2)) + 69,
-          );
+          const centsOff = centsOffFromPitch(acPitch, closest.freq);
           setCents(centsOff);
-        } else {
-          // setPitch(null);
-          // Keep last known pitch for a smoother UI, or clear it
         }
 
         rafIdRef.current = requestAnimationFrame(updatePitch);
